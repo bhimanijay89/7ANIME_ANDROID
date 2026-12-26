@@ -1,0 +1,52 @@
+package com.bhimanijay.sevenanime.data.model
+
+data class LibraryEntryDto(
+    val id: String,
+    val userId: String,
+    val anilistId: Int,
+    val status: String,
+    val createdAt: String?,
+    val updatedAt: String?
+)
+
+data class LibraryResponseData(
+    val library: List<LibraryEntryDto>?
+)
+
+data class LibrarySingleResponseData(
+    val entry: LibraryEntryDto?
+)
+
+data class AddLibraryRequest(
+    val anilistId: Int,
+    val status: String
+)
+
+enum class WatchStatus(val apiValue: String, val displayLabel: String) {
+    WATCHING("watching", "Watching"),
+    PLAN_TO_WATCH("plan_to_watch", "Plan to Watch"),
+    COMPLETED("completed", "Completed"),
+    ON_HOLD("on_hold", "On Hold"),
+    DROPPED("dropped", "Dropped");
+
+    companion object {
+        fun fromApi(raw: String?): WatchStatus {
+            return when (raw?.trim()?.lowercase()) {
+                "watching" -> WATCHING
+                "plan_to_watch", "plan", "planning" -> PLAN_TO_WATCH
+                "completed" -> COMPLETED
+                "on_hold", "onhold" -> ON_HOLD
+                "dropped" -> DROPPED
+                else -> PLAN_TO_WATCH
+            }
+        }
+    }
+}
+
+data class LibraryItem(
+    val id: String,
+    val anilistId: Int,
+    val status: String,
+    val anime: Anime?,
+    val updatedAt: String? = null
+)
