@@ -96,6 +96,9 @@ fun LibraryScreen(
     val user by SessionStore.currentUser.collectAsState()
     val watchlist by SessionStore.watchlist.collectAsState()
     val savedIds = remember(watchlist) { watchlist.map { it.animeId }.toSet() }
+    val savedStatuses = remember(watchlist) {
+        watchlist.associate { it.animeId to WatchStatus.fromApi(it.status) }
+    }
     val likedIds by SessionStore.likedIds.collectAsState()
     val history by SessionStore.continueWatching.collectAsState()
     val isHydrating by SessionStore.isHydrating.collectAsState()
@@ -303,6 +306,7 @@ fun LibraryScreen(
                                         anime = anime,
                                         cardWidth = if (isTv) 168.dp else 152.dp,
                                         isSaved = true,
+                                        savedStatus = targetStatus,
                                         onQuickAddClick = { onOpenWatchlistPicker(anime) },
                                         onClick = { onAnimeClick(anime) }
                                     )
@@ -327,6 +331,7 @@ fun LibraryScreen(
                                         cardWidth = if (isTv) 168.dp else 152.dp,
                                         badgeText = "EP ${item.watchProgress.episodeNumber}",
                                         isSaved = savedIds.contains(item.anime.anilistId),
+                                        savedStatus = savedStatuses[item.anime.anilistId],
                                         onQuickAddClick = { onOpenWatchlistPicker(item.anime) },
                                         onClick = { onAnimeClick(item.anime) }
                                     )
@@ -368,6 +373,7 @@ fun LibraryScreen(
                                         anime = anime,
                                         cardWidth = if (isTv) 168.dp else 152.dp,
                                         isSaved = savedIds.contains(anime.anilistId),
+                                        savedStatus = savedStatuses[anime.anilistId],
                                         onQuickAddClick = { onOpenWatchlistPicker(anime) },
                                         onClick = { onAnimeClick(anime) }
                                     )

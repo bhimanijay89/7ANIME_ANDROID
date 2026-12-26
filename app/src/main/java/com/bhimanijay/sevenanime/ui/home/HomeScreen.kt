@@ -54,6 +54,7 @@ import com.bhimanijay.sevenanime.data.local.SessionStore
 import com.bhimanijay.sevenanime.data.model.Anime
 import com.bhimanijay.sevenanime.data.model.ContinueWatchingItem
 import com.bhimanijay.sevenanime.data.model.RecentAiredEpisodeDto
+import com.bhimanijay.sevenanime.data.model.WatchStatus
 import com.bhimanijay.sevenanime.ui.components.AnimeCard
 import com.bhimanijay.sevenanime.ui.components.AnimeCardSkeleton
 import com.bhimanijay.sevenanime.ui.components.HeroSpotlightSkeleton
@@ -97,6 +98,9 @@ fun HomeScreen(
     val watchlist by SessionStore.watchlist.collectAsState()
     val isTv = rememberIsTvDevice()
     val savedIds = remember(watchlist) { watchlist.map { it.animeId }.toSet() }
+    val savedStatuses = remember(watchlist) {
+        watchlist.associate { it.animeId to WatchStatus.fromApi(it.status) }
+    }
 
     LaunchedEffect(Unit) {
         homeViewModel.loadHomeData()
@@ -209,6 +213,7 @@ fun HomeScreen(
                     state = uiState.trendingState,
                     horizontalPad = horizontalPad,
                     savedAnimeIds = savedIds,
+                    savedStatuses = savedStatuses,
                     onQuickAddClick = { anime -> onOpenWatchlistPicker(anime) },
                     onViewAllClick = onViewAllBrowse,
                     onAnimeClick = onAnimeClick
@@ -222,6 +227,7 @@ fun HomeScreen(
                     state = uiState.moviesState,
                     horizontalPad = horizontalPad,
                     savedAnimeIds = savedIds,
+                    savedStatuses = savedStatuses,
                     onQuickAddClick = { anime -> onOpenWatchlistPicker(anime) },
                     onViewAllClick = onViewAllBrowse,
                     onAnimeClick = onAnimeClick
@@ -269,6 +275,7 @@ fun HomeScreen(
                             items = filteredByGenre,
                             horizontalPad = horizontalPad,
                             savedAnimeIds = savedIds,
+                            savedStatuses = savedStatuses,
                             onQuickAddClick = { anime -> onOpenWatchlistPicker(anime) },
                             onAnimeClick = onAnimeClick
                         )
@@ -324,6 +331,7 @@ fun HomeScreen(
                                 items = newList,
                                 horizontalPad = horizontalPad,
                                 savedAnimeIds = savedIds,
+                                savedStatuses = savedStatuses,
                                 onQuickAddClick = { anime -> onOpenWatchlistPicker(anime) },
                                 onAnimeClick = onAnimeClick
                             )
@@ -393,6 +401,7 @@ fun HomeScreen(
                     state = uiState.popularState,
                     horizontalPad = horizontalPad,
                     savedAnimeIds = savedIds,
+                    savedStatuses = savedStatuses,
                     onQuickAddClick = { anime -> onOpenWatchlistPicker(anime) },
                     onViewAllClick = onViewAllBrowse,
                     onAnimeClick = onAnimeClick
@@ -475,6 +484,7 @@ private fun AnimeRailSection(
     state: SectionState<List<Anime>>,
     horizontalPad: androidx.compose.ui.unit.Dp,
     savedAnimeIds: Set<Int> = emptySet(),
+    savedStatuses: Map<Int, WatchStatus> = emptyMap(),
     onQuickAddClick: (Anime) -> Unit = {},
     onViewAllClick: (() -> Unit)? = null,
     onAnimeClick: (Anime) -> Unit
@@ -495,6 +505,7 @@ private fun AnimeRailSection(
                     items = state.data,
                     horizontalPad = horizontalPad,
                     savedAnimeIds = savedAnimeIds,
+                    savedStatuses = savedStatuses,
                     onQuickAddClick = onQuickAddClick,
                     onAnimeClick = onAnimeClick
                 )
@@ -517,6 +528,7 @@ private fun TvAutoScrollAnimeRow(
     items: List<Anime>,
     horizontalPad: androidx.compose.ui.unit.Dp,
     savedAnimeIds: Set<Int> = emptySet(),
+    savedStatuses: Map<Int, WatchStatus> = emptyMap(),
     onQuickAddClick: ((Anime) -> Unit)? = null,
     onAnimeClick: (Anime) -> Unit
 ) {
@@ -536,6 +548,8 @@ private fun TvAutoScrollAnimeRow(
                 anime = anime,
                 cardWidth = if (isTv) 172.dp else 152.dp,
                 isSaved = savedAnimeIds.contains(anime.anilistId),
+                savedStatus = savedStatuses[anime.anilistId],
+                isRail = !isTv,
                 onQuickAddClick = onQuickAddClick?.let { callback -> { callback(anime) } },
                 onFocused = {
                     scope.launch { listState.animateScrollToItem(idx) }

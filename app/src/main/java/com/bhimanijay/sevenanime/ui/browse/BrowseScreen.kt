@@ -48,6 +48,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bhimanijay.sevenanime.data.local.SessionStore
 import com.bhimanijay.sevenanime.data.model.Anime
+import com.bhimanijay.sevenanime.data.model.WatchStatus
 import com.bhimanijay.sevenanime.data.repository.BrowseQueryFilter
 import com.bhimanijay.sevenanime.data.repository.SearchRepository
 import com.bhimanijay.sevenanime.ui.components.AnimeCard
@@ -240,6 +241,9 @@ fun BrowseScreen(
     val state by browseViewModel.uiState.collectAsState()
     val watchlist by SessionStore.watchlist.collectAsState()
     val savedIds = remember(watchlist) { watchlist.map { it.animeId }.toSet() }
+    val savedStatuses = remember(watchlist) {
+        watchlist.associate { it.animeId to WatchStatus.fromApi(it.status) }
+    }
     val isTv = rememberIsTvDevice()
     var openMenu by remember { mutableStateOf<String?>(null) }
 
@@ -474,6 +478,7 @@ fun BrowseScreen(
                                 anime = anime,
                                 cardWidth = if (isTv) 168.dp else 152.dp,
                                 isSaved = savedIds.contains(anime.anilistId),
+                                savedStatus = savedStatuses[anime.anilistId],
                                 onQuickAddClick = { onOpenWatchlistPicker(anime) },
                                 onClick = { onAnimeClick(anime) }
                             )

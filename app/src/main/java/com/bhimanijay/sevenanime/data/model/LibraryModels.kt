@@ -22,12 +22,16 @@ data class AddLibraryRequest(
     val status: String
 )
 
-enum class WatchStatus(val apiValue: String, val displayLabel: String) {
-    WATCHING("watching", "Watching"),
-    PLAN_TO_WATCH("plan_to_watch", "Plan to Watch"),
-    COMPLETED("completed", "Completed"),
-    ON_HOLD("on_hold", "On Hold"),
-    DROPPED("dropped", "Dropped");
+enum class WatchStatus(
+    val apiValue: String,
+    val displayLabel: String,
+    val pillLabel: String
+) {
+    WATCHING("watching", "Watching", "Watching"),
+    PLAN_TO_WATCH("plan_to_watch", "Plan to Watch", "Planned"),
+    COMPLETED("completed", "Completed", "Completed"),
+    ON_HOLD("on_hold", "On Hold", "On Hold"),
+    DROPPED("dropped", "Dropped", "Dropped");
 
     companion object {
         fun fromApi(raw: String?): WatchStatus {
