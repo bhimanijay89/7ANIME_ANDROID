@@ -1,8 +1,15 @@
 package com.bhimanijay.sevenanime.ui.components.glass
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,31 +19,46 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +66,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.bhimanijay.sevenanime.ui.components.tvFocusableClickable
 import com.bhimanijay.sevenanime.ui.theme.SevenAnimeGlassBorder
 import com.bhimanijay.sevenanime.ui.theme.SevenAnimeGlassSpecular
@@ -465,5 +489,123 @@ fun SevenAnimeGlassSwitch(
                     shape = CircleShape,
                 ),
         )
+    }
+}
+
+private val SheetEaseOutExpo = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
+/**
+ * Mobile bottom-sheet container matching `E:\7ANIME_NEW`'s `.ytdlg-panel` / `.facet-popover`:
+ * - 22.dp top-rounded modal glass surface (`#141118` high-opacity fill)
+ * - 36x4.dp grabber pill at top center
+ * - 240ms `--ease-out-expo` slide-up reveal + dimmed scrim + tap/Back dismissal
+ * Used only on mobile (`!isTv`).
+ */
+@Composable
+fun SevenAnimeMobileBottomSheet(
+    onDismissRequest: () -> Unit,
+    dismissEnabled: Boolean = true,
+    maxHeightFraction: Float = 0.88f,
+    scrollable: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 20.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+    val maxSheetHeight = (screenHeightDp * maxHeightFraction).coerceAtLeast(240.dp)
+    val sheetShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+
+    Dialog(
+        onDismissRequest = { if (dismissEnabled) onDismissRequest() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = dismissEnabled,
+            dismissOnClickOutside = dismissEnabled,
+        ),
+    ) {
+        CompositionLocalProvider(LocalSevenAnimeGlassBackdrop provides null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.64f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        enabled = dismissEnabled,
+                        onClick = onDismissRequest,
+                    ),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(tween(180)) + slideInVertically(
+                        animationSpec = tween(durationMillis = 240, easing = SheetEaseOutExpo),
+                        initialOffsetY = { it / 2 },
+                    ),
+                    exit = fadeOut(tween(160)) + slideOutVertically(
+                        animationSpec = tween(durationMillis = 180),
+                        targetOffsetY = { it / 2 },
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = maxSheetHeight)
+                            .shadow(
+                                elevation = 32.dp,
+                                shape = sheetShape,
+                                ambientColor = Color.Black,
+                                spotColor = Color.Black,
+                            )
+                            .sevenAnimeGlassShape(
+                                shape = sheetShape,
+                                variant = SevenAnimeGlassVariant.MODAL,
+                                useBackdropRefraction = false,
+                                borderWidth = 1.dp,
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {},
+                            )
+                            .imePadding()
+                            .navigationBarsPadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(36.dp)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.24f)),
+                            )
+                        }
+
+                        val bodyModifier = if (scrollable) {
+                            Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(contentPadding)
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(contentPadding)
+                        }
+
+                        Column(
+                            modifier = bodyModifier,
+                            content = content,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
