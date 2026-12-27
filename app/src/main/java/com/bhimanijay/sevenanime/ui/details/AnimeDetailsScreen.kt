@@ -57,9 +57,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +73,7 @@ import com.bhimanijay.sevenanime.data.local.SessionStore
 import com.bhimanijay.sevenanime.data.model.AnimeEpisode
 import com.bhimanijay.sevenanime.data.model.WatchStatus
 import com.bhimanijay.sevenanime.data.model.cleanSynopsis
+import com.bhimanijay.sevenanime.ui.components.LocalOpenWatchlistPicker
 import com.bhimanijay.sevenanime.ui.components.glass.SevenAnimeGlassDropdownMenu
 import com.bhimanijay.sevenanime.ui.components.glass.SevenAnimeGlassDropdownOption
 import com.bhimanijay.sevenanime.ui.components.glass.SevenAnimeGlassVariant
@@ -418,15 +422,29 @@ fun AnimeDetailsScreen(
 
                                 Box {
                                     val statusBtnInteraction = remember { MutableInteractionSource() }
+                                    val anchoredPicker = LocalOpenWatchlistPicker.current
+                                    var detailsAddBounds by remember { mutableStateOf<Rect?>(null) }
                                     Row(
                                         modifier = Modifier
                                             .height(42.dp)
+                                            .then(
+                                                if (!isTv) {
+                                                    Modifier.onGloballyPositioned { detailsAddBounds = it.boundsInRoot() }
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
                                             .tvFocusableClickable(
                                                 shape = CircleShape,
                                                 interactionSource = statusBtnInteraction,
                                                 onClick = {
-                                                    if (SessionStore.currentUser.value == null) onOpenAuth()
-                                                    else showStatusMenu = true
+                                                    if (!isTv && anchoredPicker != null) {
+                                                        anchoredPicker(anime, detailsAddBounds)
+                                                    } else if (SessionStore.currentUser.value == null) {
+                                                        onOpenAuth()
+                                                    } else {
+                                                        showStatusMenu = true
+                                                    }
                                                 }
                                             )
                                             .sevenAnimeGlass(

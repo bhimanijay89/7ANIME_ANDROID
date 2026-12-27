@@ -32,6 +32,9 @@ class PlayerPreferencesStore private constructor(private val context: Context) {
         private val KEY_AUTO_NEXT = booleanPreferencesKey("auto_next_enabled")
         private val KEY_LAST_SEEN_NOTIF_AT = longPreferencesKey("last_seen_notif_at")
         private val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_searches_json")
+        private val KEY_MOBILE_FONT = stringPreferencesKey("mobile_font_choice")
+        private const val UI_PREFS_NAME = "sevenanime_ui_prefs"
+        private const val KEY_MOBILE_FONT_SYNC = "mobile_font_choice"
         private const val MAX_RECENT_SEARCHES = 10
 
         @Volatile
@@ -145,5 +148,28 @@ class PlayerPreferencesStore private constructor(private val context: Context) {
         val arr = JSONArray()
         items.forEach { arr.put(it) }
         return arr.toString()
+    }
+
+    fun getMobileFontChoiceSync(): String {
+        return context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_MOBILE_FONT_SYNC, null)
+            ?: "jakarta"
+    }
+
+    suspend fun getMobileFontChoice(): String {
+        val prefs = context.playerPreferencesDataStore.data
+            .catch { emit(emptyPreferences()) }
+            .first()
+        return prefs[KEY_MOBILE_FONT] ?: getMobileFontChoiceSync()
+    }
+
+    suspend fun setMobileFontChoice(choiceId: String) {
+        context.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_MOBILE_FONT_SYNC, choiceId)
+            .apply()
+        context.playerPreferencesDataStore.edit { prefs ->
+            prefs[KEY_MOBILE_FONT] = choiceId
+        }
     }
 }

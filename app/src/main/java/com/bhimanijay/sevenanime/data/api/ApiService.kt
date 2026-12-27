@@ -16,12 +16,14 @@ import com.bhimanijay.sevenanime.data.model.EmailSignupRequest
 import com.bhimanijay.sevenanime.data.model.EmailVerifyOtpRequest
 import com.bhimanijay.sevenanime.data.model.EpisodeNotificationDto
 import com.bhimanijay.sevenanime.data.model.HomepageFeedDto
+import com.bhimanijay.sevenanime.data.model.LibraryFoldersResponse
 import com.bhimanijay.sevenanime.data.model.MeProfileResponseData
 import com.bhimanijay.sevenanime.data.model.MediaSessionResponseDto
 import com.bhimanijay.sevenanime.data.model.RecentAiredEpisodeDto
 import com.bhimanijay.sevenanime.data.model.RecordWatchHistoryRequest
 import com.bhimanijay.sevenanime.data.model.RefreshSessionRequest
 import com.bhimanijay.sevenanime.data.model.ResolvedAnimeDto
+import com.bhimanijay.sevenanime.data.model.UpsertLibraryFolderRequest
 import com.bhimanijay.sevenanime.data.model.UpsertWatchlistRequest
 import com.bhimanijay.sevenanime.data.model.WatchHistoryItemDto
 import com.bhimanijay.sevenanime.data.model.WatchlistEntryDto
@@ -31,6 +33,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -202,4 +205,18 @@ interface ApiService {
 
     @DELETE("api/auth/history")
     suspend fun clearWatchHistory(): Response<BackendSimpleResponse>
+
+    @GET("api/auth/folders")
+    suspend fun getLibraryFolders(): Response<LibraryFoldersResponse>
+
+    @PUT("api/auth/folders/{folderId}")
+    suspend fun upsertLibraryFolder(
+        @Path("folderId") folderId: String,
+        @Body request: UpsertLibraryFolderRequest
+    ): Response<BackendSimpleResponse>
+
+    @DELETE("api/auth/folders/{folderId}")
+    suspend fun deleteLibraryFolder(
+        @Path("folderId") folderId: String
+    ): Response<BackendSimpleResponse>
 }

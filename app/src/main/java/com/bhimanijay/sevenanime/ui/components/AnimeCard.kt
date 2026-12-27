@@ -35,9 +35,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -188,34 +191,45 @@ private fun AnimeCardMobile(
 
         // Top-right `+` circle or white saved status pill matching `.library-status-trigger`
         if (onQuickAddClick != null) {
+            val anchoredPicker = LocalOpenWatchlistPicker.current
+            var addButtonBounds by remember { mutableStateOf<Rect?>(null) }
+            val triggerClick: () -> Unit = {
+                if (anchoredPicker != null) {
+                    anchoredPicker(anime, addButtonBounds)
+                } else {
+                    onQuickAddClick()
+                }
+            }
             if (isSaved) {
                 val statusLabel = savedStatus?.pillLabel ?: "Saved"
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(9.dp)
+                        .onGloballyPositioned { addButtonBounds = it.boundsInRoot() }
                         .height(30.dp)
                         .tvFocusableClickable(
                             shape = CircleShape,
                             focusedScale = 1.04f,
-                            onClick = onQuickAddClick
+                            onClick = triggerClick
                         )
                         .clip(CircleShape)
-                        .background(Color(0xF0FFFFFF))
-                        .border(1.dp, Color.White, CircleShape)
-                        .padding(horizontal = 9.dp),
+                        .background(Color(0x5212141E))
+                        .background(Color(0x30FFFFFF))
+                        .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = "In watchlist: $statusLabel",
-                        tint = Color(0xFF0A0A0C),
+                        tint = Color.White,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = statusLabel,
-                        color = Color(0xFF0A0A0C),
+                        color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
@@ -225,14 +239,15 @@ private fun AnimeCardMobile(
                 SevenAnimeGlassIconButton(
                     icon = Icons.Default.Add,
                     contentDescription = "Add to Watchlist",
-                    onClick = onQuickAddClick,
+                    onClick = triggerClick,
                     size = 34.dp,
                     iconSize = 16.dp,
                     tint = Color.White,
                     tintColor = Color(0xD110121C),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(9.dp),
+                        .padding(9.dp)
+                        .onGloballyPositioned { addButtonBounds = it.boundsInRoot() },
                 )
             }
         }

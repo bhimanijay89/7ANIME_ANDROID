@@ -13,14 +13,17 @@ import com.bhimanijay.sevenanime.data.mapper.AnimeMapper
 import com.bhimanijay.sevenanime.data.model.Anime
 import com.bhimanijay.sevenanime.data.model.ContinueWatchingItem
 import com.bhimanijay.sevenanime.data.model.EpisodeNotificationDto
+import com.bhimanijay.sevenanime.data.model.LibraryFolderDto
 import com.bhimanijay.sevenanime.data.model.RefreshSessionRequest
 import com.bhimanijay.sevenanime.data.model.RecordWatchHistoryRequest
 import com.bhimanijay.sevenanime.data.model.SupabaseSessionDto
+import com.bhimanijay.sevenanime.data.model.UpsertLibraryFolderRequest
 import com.bhimanijay.sevenanime.data.model.UpsertWatchlistRequest
 import com.bhimanijay.sevenanime.data.model.UserDto
 import com.bhimanijay.sevenanime.data.model.WatchProgressDto
 import com.bhimanijay.sevenanime.data.model.WatchStatus
 import com.bhimanijay.sevenanime.data.model.WatchlistEntryDto
+import com.bhimanijay.sevenanime.ui.theme.MobileFontChoice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,6 +70,12 @@ object SessionStore {
     private val _likedIds = MutableStateFlow<Set<Int>>(emptySet())
     val likedIds: StateFlow<Set<Int>> = _likedIds.asStateFlow()
 
+    private val _folders = MutableStateFlow<List<LibraryFolderDto>>(emptyList())
+    val folders: StateFlow<List<LibraryFolderDto>> = _folders.asStateFlow()
+
+    private val _mobileFontChoice = MutableStateFlow(MobileFontChoice.JAKARTA)
+    val mobileFontChoice: StateFlow<MobileFontChoice> = _mobileFontChoice.asStateFlow()
+
     private val _notifications = MutableStateFlow<List<EpisodeNotificationDto>>(emptyList())
     val notifications: StateFlow<List<EpisodeNotificationDto>> = _notifications.asStateFlow()
 
@@ -97,12 +106,14 @@ object SessionStore {
         val prefsStore = PlayerPreferencesStore.getInstance(ctx)
         _autoSkipEnabled.value = storage.isAutoSkipEnabled()
         _autoNextEnabled.value = storage.isAutoNextEnabled()
+        _mobileFontChoice.value = MobileFontChoice.fromId(prefsStore.getMobileFontChoiceSync())
 
         scope.launch {
             _ambientLightEnabled.value = prefsStore.getAmbientLightEnabled()
             _autoSkipEnabled.value = prefsStore.getAutoSkipOrDefault(_autoSkipEnabled.value)
             _autoNextEnabled.value = prefsStore.getAutoNextOrDefault(_autoNextEnabled.value)
             _lastSeenNotifAt.value = prefsStore.getLastSeenNotifAt()
+            _mobileFontChoice.value = MobileFontChoice.fromId(prefsStore.getMobileFontChoice())
             recomputeUnreadNotifications()
         }
 
@@ -124,6 +135,15 @@ object SessionStore {
         }
         scope.launch {
             refreshNotifications()
+        }
+    }
+
+    fun setMobileFontChoice(choice: MobileFontChoice) {
+        _mobileFontChoice.value = choice
+        appContext?.let { ctx ->
+            scope.launch {
+                PlayerPreferencesStore.getInstance(ctx).setMobileFontChoice(choice.id)
+            }
         }
     }
 
@@ -364,11 +384,13 @@ object SessionStore {
             val historyJob = async { refreshWatchHistory() }
             val watchlistJob = async { refreshWatchlist() }
             val likesJob = async { refreshLikes() }
+            val foldersJob = async { refreshFolders() }
 
             meJob.await()
             historyJob.await()
             watchlistJob.await()
             likesJob.await()
+            foldersJob.await()
 
             hydrateMissingSessionMedia()
         } finally {
@@ -753,6 +775,27 @@ object SessionStore {
             }
             if (resp.isSuccessful) {
                 _watchlist.value = _watchlist.value.filterNot { it.animeId == anilistId }
+                val affectedFolders = _folders.value.filter { folderContainsAnimeId(it, anilistId) }
+                if (affectedFolders.isNotEmpty()) {
+                    _folders.value = _folders.value.map { folder ->
+                        if (folderContainsAnimeId(folder, anilistId)) {
+                            folder.copy(itemIds = removeAnimeIdFromList(folder.itemIds, anilistId))
+                        } else {
+                            folder
+                        }
+                    }
+                    affectedFolders.forEach { folder ->
+                        val updatedIds = removeAnimeIdFromList(folder.itemIds, anilistId)
+                        scope.launch {
+                            runCatching {
+                                RetrofitClient.api.upsertLibraryFolder(
+                                    folder.folderId,
+                                    UpsertLibraryFolderRequest(folder.folderId, folder.name, updatedIds)
+                                )
+                            }
+                        }
+                    }
+                }
                 Result.success(Unit)
             } else {
                 Result.failure(Exception("Failed to remove from watchlist"))
@@ -878,6 +921,7 @@ object SessionStore {
             _continueWatching.value = emptyList()
             _watchlist.value = emptyList()
             _likedIds.value = emptySet()
+            _folders.value = emptyList()
         }
     }
 
@@ -887,6 +931,191 @@ object SessionStore {
         _continueWatching.value = emptyList()
         _watchlist.value = emptyList()
         _likedIds.value = emptySet()
+        _folders.value = emptyList()
+    }
+
+    private suspend fun refreshFolders() {
+        val defaultFav = LibraryFolderDto(
+            folderId = "favorites",
+            name = "All-Time Favorites",
+            itemIds = emptyList()
+        )
+        try {
+            var resp = RetrofitClient.api.getLibraryFolders()
+            if (resp.code() == 401 && refreshAccessTokenIfNeeded()) {
+                resp = RetrofitClient.api.getLibraryFolders()
+            }
+            if (resp.isSuccessful && resp.body()?.success == true) {
+                val remote = resp.body()?.data.orEmpty()
+                _folders.value = if (remote.any { it.folderId == defaultFav.folderId }) {
+                    remote
+                } else {
+                    listOf(defaultFav) + remote
+                }
+            } else if (_folders.value.isEmpty()) {
+                _folders.value = listOf(defaultFav)
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "refreshFolders non-fatal error: ${e.message}")
+            if (_folders.value.isEmpty()) {
+                _folders.value = listOf(defaultFav)
+            }
+        }
+    }
+
+    fun folderContainsAnime(folder: LibraryFolderDto, anime: Anime): Boolean {
+        return folderContainsAnimeId(folder, anime.anilistId, anime.routeId)
+    }
+
+    private fun folderContainsAnimeId(
+        folder: LibraryFolderDto,
+        anilistId: Int,
+        routeId: String? = null
+    ): Boolean {
+        return folder.itemIds.any { raw ->
+            raw == routeId ||
+                raw == anilistId.toString() ||
+                extractNumericAnimeIdFromRouteId(raw) == anilistId
+        }
+    }
+
+    private fun removeAnimeIdFromList(
+        itemIds: List<String>,
+        anilistId: Int,
+        routeId: String? = null
+    ): List<String> {
+        return itemIds.filterNot { raw ->
+            raw == routeId ||
+                raw == anilistId.toString() ||
+                extractNumericAnimeIdFromRouteId(raw) == anilistId
+        }
+    }
+
+    private fun buildAnimeFolderItemKey(anime: Anime): String {
+        val explicit = anime.routeId?.trim()?.takeIf { it.isNotEmpty() }
+        if (explicit != null) return explicit
+        val slug = anime.title.lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+        return if (slug.isNotEmpty() && !anime.title.startsWith("Anime #")) {
+            "$slug-${anime.anilistId}"
+        } else {
+            anime.anilistId.toString()
+        }
+    }
+
+    private fun extractNumericAnimeIdFromRouteId(raw: String): Int? {
+        val clean = raw.trim()
+        clean.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+        if (Regex("-(season|part|cour|stage)-\\d+$", RegexOption.IGNORE_CASE).containsMatchIn(clean)) {
+            return null
+        }
+        val suffixed = Regex("-(\\d+)-(?=[a-z0-9]*[a-z])[a-z0-9]{4,10}$", RegexOption.IGNORE_CASE).find(clean)
+        if (suffixed != null) return suffixed.groupValues[1].toIntOrNull()?.takeIf { it > 0 }
+        val trailing = Regex("-(\\d+)$").find(clean)
+        return trailing?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+    }
+
+    suspend fun toggleAnimeInFolder(folderId: String, anime: Anime): Result<Boolean> {
+        val ctx = appContext ?: RetrofitClient.getAppContext()
+            ?: return Result.failure(Exception("Not initialized"))
+        if (!SecureAuthStorage.getInstance(ctx).isLoggedIn()) {
+            return Result.failure(Exception("AUTH_REQUIRED"))
+        }
+
+        val prevFolders = _folders.value
+        val existing = prevFolders.firstOrNull { it.folderId == folderId }
+            ?: if (folderId == "favorites") {
+                LibraryFolderDto(folderId = "favorites", name = "All-Time Favorites", itemIds = emptyList())
+            } else {
+                return Result.failure(Exception("Folder not found"))
+            }
+
+        val currentlyInFolder = folderContainsAnime(existing, anime)
+        val newItemIds = if (currentlyInFolder) {
+            removeAnimeIdFromList(existing.itemIds, anime.anilistId, anime.routeId)
+        } else {
+            (existing.itemIds + buildAnimeFolderItemKey(anime)).distinct()
+        }
+        val updatedFolder = existing.copy(itemIds = newItemIds)
+
+        _folders.value = if (prevFolders.any { it.folderId == folderId }) {
+            prevFolders.map { if (it.folderId == folderId) updatedFolder else it }
+        } else {
+            listOf(updatedFolder) + prevFolders
+        }
+
+        return try {
+            val req = UpsertLibraryFolderRequest(
+                folderId = updatedFolder.folderId,
+                name = updatedFolder.name,
+                itemIds = updatedFolder.itemIds
+            )
+            var resp = RetrofitClient.api.upsertLibraryFolder(updatedFolder.folderId, req)
+            if (resp.code() == 401 && refreshAccessTokenIfNeeded()) {
+                resp = RetrofitClient.api.upsertLibraryFolder(updatedFolder.folderId, req)
+            }
+            if (resp.isSuccessful && resp.body()?.success == true) {
+                Result.success(!currentlyInFolder)
+            } else {
+                val errCode = resp.body()?.errorCode
+                if (errCode == "FOLDERS_TABLE_NOT_MIGRATED") {
+                    Result.success(!currentlyInFolder)
+                } else {
+                    _folders.value = prevFolders
+                    Result.failure(Exception(resp.body()?.error ?: "Unable to update folder"))
+                }
+            }
+        } catch (e: Exception) {
+            _folders.value = prevFolders
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createFolder(name: String, initialAnime: Anime? = null): Result<LibraryFolderDto> {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return Result.failure(Exception("Folder name is required"))
+        val ctx = appContext ?: RetrofitClient.getAppContext()
+            ?: return Result.failure(Exception("Not initialized"))
+        if (!SecureAuthStorage.getInstance(ctx).isLoggedIn()) {
+            return Result.failure(Exception("AUTH_REQUIRED"))
+        }
+
+        val prevFolders = _folders.value
+        val folderId = "folder-${java.lang.Long.toString(System.currentTimeMillis(), 36)}"
+        val initialItems = if (initialAnime != null) listOf(buildAnimeFolderItemKey(initialAnime)) else emptyList()
+        val newFolder = LibraryFolderDto(
+            folderId = folderId,
+            name = cleanName,
+            itemIds = initialItems
+        )
+        _folders.value = prevFolders + newFolder
+
+        return try {
+            val req = UpsertLibraryFolderRequest(
+                folderId = newFolder.folderId,
+                name = newFolder.name,
+                itemIds = newFolder.itemIds
+            )
+            var resp = RetrofitClient.api.upsertLibraryFolder(newFolder.folderId, req)
+            if (resp.code() == 401 && refreshAccessTokenIfNeeded()) {
+                resp = RetrofitClient.api.upsertLibraryFolder(newFolder.folderId, req)
+            }
+            if (resp.isSuccessful && resp.body()?.success == true) {
+                Result.success(newFolder)
+            } else {
+                val errCode = resp.body()?.errorCode
+                if (errCode == "FOLDERS_TABLE_NOT_MIGRATED") {
+                    Result.success(newFolder)
+                } else {
+                    _folders.value = prevFolders
+                    Result.failure(Exception(resp.body()?.error ?: "Unable to create folder"))
+                }
+            }
+        } catch (e: Exception) {
+            _folders.value = prevFolders
+            Result.failure(e)
+        }
     }
 
     private fun isJwtExpiring(token: String, storedExpiresAt: Long, nowSec: Long): Boolean {

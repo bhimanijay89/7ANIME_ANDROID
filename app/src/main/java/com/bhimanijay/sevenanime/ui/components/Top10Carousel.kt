@@ -52,10 +52,13 @@ import com.bhimanijay.sevenanime.ui.components.glass.sevenAnimeGlass
 import com.bhimanijay.sevenanime.ui.components.glass.sevenAnimeGlassContainer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -310,6 +313,8 @@ fun Top10Carousel(
                                 onClick = { onPlayClick(anime) },
                             )
 
+                            val anchoredPicker = LocalOpenWatchlistPicker.current
+                            var heroAddBounds by remember { mutableStateOf<Rect?>(null) }
                             SevenAnimeGlassIconButton(
                                 icon = if (isSaved) Icons.Default.Check else Icons.Default.Add,
                                 contentDescription = if (isSaved) "Update Watchlist" else "Add to Watchlist",
@@ -317,8 +322,19 @@ fun Top10Carousel(
                                 iconSize = 18.dp,
                                 tint = if (isSaved) SevenAnimeSuccess else SevenAnimeTextPrimary,
                                 tintColor = if (isSaved) Color(0xBD182924) else Color.Unspecified,
+                                modifier = if (!isTv) {
+                                    Modifier.onGloballyPositioned { heroAddBounds = it.boundsInRoot() }
+                                } else {
+                                    Modifier
+                                },
                                 onFocused = { isPaused = true },
-                                onClick = { onToggleWatchlist(anime) },
+                                onClick = {
+                                    if (!isTv && anchoredPicker != null) {
+                                        anchoredPicker(anime, heroAddBounds)
+                                    } else {
+                                        onToggleWatchlist(anime)
+                                    }
+                                },
                             )
 
                             SevenAnimeGlassIconButton(

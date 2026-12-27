@@ -3,6 +3,10 @@ package com.bhimanijay.sevenanime.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import com.bhimanijay.sevenanime.data.local.SessionStore
 import com.bhimanijay.sevenanime.ui.components.rememberIsTvDevice
 
 private val SevenAnimeDarkColorScheme = darkColorScheme(
@@ -41,9 +45,15 @@ fun _7animeTheme(
     content: @Composable () -> Unit
 ) {
     val isTv = rememberIsTvDevice()
+    val fontChoice by SessionStore.mobileFontChoice.collectAsState()
+    val activeTypography = if (isTv) {
+        Typography
+    } else {
+        remember(fontChoice) { mobileTypographyFor(fontChoice) }
+    }
     MaterialTheme(
         colorScheme = SevenAnimeDarkColorScheme,
-        typography = if (isTv) Typography else MobileTypography,
+        typography = activeTypography,
         content = content
     )
 }
